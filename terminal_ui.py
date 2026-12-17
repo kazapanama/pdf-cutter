@@ -4,6 +4,15 @@ from textual.screen import Screen
 from textual.binding import Binding
 from textual.containers import Container, Vertical, Horizontal
 import re
+from rich.text import Text
+
+
+def chapter_label(data, checked):
+    # Text, not markup: "[x]" and brackets in titles would be eaten as tags
+    title = f"{data['title']} (Pages {data['start_page']}-{data['end_page']})"
+    if checked:
+        return Text("[x] " + title, style="bold green")
+    return Text("[ ] " + title, style="dim red")
 
 class ChapterTree(Tree):
     BINDINGS = [
@@ -27,6 +36,14 @@ class ChapterTree(Tree):
             # Toggle state
             new_state = not node.data['checked']
             self.app.set_node_checked(node, new_state)
+
+    def action_cursor_up(self):
+        # On the very first line, wrap around to the last visible one
+        if self.cursor_line == 0:
+            self.cursor_line = self.last_line
+            self.scroll_to_line(self.cursor_line, animate=False)
+        else:
+            super().action_cursor_up()
 
     def action_expand_node(self):
         if self.cursor_node:
@@ -81,19 +98,9 @@ class PDFSplitterApp(App):
 
     def populate_tree(self, node, children_data):
         for item in children_data:
-            label_text = f"{item['title']} (Pages {item['start_page']}-{item['end_page']})"
             if 'checked' not in item:
                 item['checked'] = True
-            
-            # Apply Rich styling
-            if item['checked']:
-                prefix = "[bold green][x] "
-                styled_label = f"{prefix}{label_text}[/]"
-            else:
-                prefix = "[dim red][ ] "
-                styled_label = f"{prefix}{label_text}[/]"
-            
-            child_node = node.add(styled_label, data=item)
+            child_node = node.add(chapter_label(item, item['checked']), data=item)
             if item.get('children'):
                 self.populate_tree(child_node, item['children'])
             else:
@@ -103,16 +110,7 @@ class PDFSplitterApp(App):
         if node.data:
             node.data['checked'] = checked
             
-            label_text = f"{node.data['title']} (Pages {node.data['start_page']}-{node.data['end_page']})"
-            
-            if checked:
-                prefix = "[bold green][x] "
-                styled_label = f"{prefix}{label_text}[/]"
-            else:
-                prefix = "[dim red][ ] "
-                styled_label = f"{prefix}{label_text}[/]"
-                
-            node.label = styled_label
+            node.label = chapter_label(node.data, checked)
             
         # Propagate to children
         for child in node.children:
