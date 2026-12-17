@@ -45,6 +45,14 @@ class ChapterTree(Tree):
         else:
             super().action_cursor_up()
 
+    def action_cursor_down(self):
+        # On the last line, wrap around to the first one
+        if self.cursor_line >= self.last_line:
+            self.cursor_line = 0
+            self.scroll_to_line(0, animate=False)
+        else:
+            super().action_cursor_down()
+
     def action_expand_node(self):
         if self.cursor_node:
             self.cursor_node.expand()
