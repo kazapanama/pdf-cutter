@@ -1,58 +1,6 @@
 import os
 from pypdf import PdfReader, PdfWriter
 
-def split_pdf(pdf_path, chapter_starts):
-    """
-    Splits a PDF into chapters based on start pages.
-    
-    Args:
-        pdf_path (str): Path to the source PDF.
-        chapter_starts (list): List of start page numbers (1-based).
-    """
-    # Ensure chapter starts are sorted
-    chapter_starts = sorted(chapter_starts)
-    
-    # Create output directory
-    pdf_name = os.path.splitext(os.path.basename(pdf_path))[0]
-    output_dir = os.path.join(os.path.dirname(pdf_path), pdf_name)
-    os.makedirs(output_dir, exist_ok=True)
-    
-    reader = PdfReader(pdf_path)
-    total_pages = len(reader.pages)
-    
-    print(f"Processing {pdf_path} ({total_pages} pages)...")
-    
-    for i, start_page in enumerate(chapter_starts):
-        # Determine end page
-        if i < len(chapter_starts) - 1:
-            end_page = chapter_starts[i+1] - 1
-        else:
-            end_page = total_pages
-            
-        # Convert to 0-based index
-        start_idx = start_page - 1
-        end_idx = end_page
-        
-        # Validate range
-        if start_idx >= total_pages:
-            print(f"Warning: Chapter start {start_page} is beyond total pages {total_pages}. Skipping.")
-            continue
-            
-        writer = PdfWriter()
-        
-        page_count = 0
-        for p in range(start_idx, min(end_idx, total_pages)):
-            writer.add_page(reader.pages[p])
-            page_count += 1
-            
-        output_filename = f"chapter{i+1}.pdf"
-        output_path = os.path.join(output_dir, output_filename)
-        
-        with open(output_path, "wb") as f:
-            writer.write(f)
-            
-        print(f"Created {output_filename}: Pages {start_page}-{end_page if end_page <= total_pages else total_pages} ({page_count} pages)")
-
 def extract_chapters(pdf_path, chapters):
     """
     Extracts specific chapters from a PDF.
@@ -72,6 +20,7 @@ def extract_chapters(pdf_path, chapters):
     
     print(f"Processing {pdf_path} ({total_pages} pages)...")
     
+    used = set()
     for i, chapter in enumerate(chapters):
         title = chapter['title']
         start_page = chapter['start_page']
@@ -81,6 +30,14 @@ def extract_chapters(pdf_path, chapters):
         safe_title = "".join([c for c in title if c.isalpha() or c.isdigit() or c in (' ', '-', '_')]).strip()
         if not safe_title:
             safe_title = f"chapter_{i+1}"
+        # Many books repeat titles ("Summary", "Exercises") - never overwrite the previous one.
+        # casefold: Windows treats "Summary.pdf" and "summary.pdf" as the same file.
+        base, n = safe_title[:150].strip(), 2
+        safe_title = base
+        while safe_title.casefold() in used:
+            safe_title = f"{base} ({n})"
+            n += 1
+        used.add(safe_title.casefold())
             
         # Convert to 0-based index
         start_idx = start_page - 1

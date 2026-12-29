@@ -1,8 +1,7 @@
 from textual.app import App, ComposeResult
 from textual.widgets import Tree, Footer, Header, Label, TextArea, Button, Static
-from textual.screen import Screen
 from textual.binding import Binding
-from textual.containers import Container, Vertical, Horizontal
+from textual.containers import Horizontal
 import re
 from rich.text import Text
 
@@ -94,7 +93,7 @@ class PDFSplitterApp(App):
 
     def compose(self) -> ComposeResult:
         yield Header()
-        yield Label(f"Select chapters for: {self.pdf_title}")
+        yield Label(Text(f"Select chapters for: {self.pdf_title}"))
         yield ChapterTree("PDF Content")
         yield Footer()
 
@@ -133,19 +132,19 @@ class PDFSplitterApp(App):
         chapters = []
         for child in node.children:
             data = child.data
-            if not data or not data['checked']:
+            if not data:
                 continue
 
-            if not child.is_expanded:
+            # An open branch is decided by its children, even when the parent
+            # itself is unchecked and only some of them were checked back
+            if child.is_expanded and child.children:
+                chapters.extend(self.collect_chapters(child))
+            elif data['checked']:
                 chapters.append({
                     'title': data['title'],
                     'start_page': data['start_page'],
                     'end_page': data['end_page']
                 })
-            else:
-                child_chapters = self.collect_chapters(child)
-                if child_chapters:
-                    chapters.extend(child_chapters)
         return chapters
 
 def run_tui(outline_data, pdf_title):
@@ -209,7 +208,8 @@ class ManualRangeApp(App):
 
     def compose(self) -> ComposeResult:
         yield Header()
-        yield Static(f"Manual split for: [bold]{self.pdf_title}[/] ({self.total_pages} pages)", id="info")
+        # Text, not markup: a file name may contain brackets
+        yield Static(Text.assemble("Manual split for: ", (self.pdf_title, "bold"), f" ({self.total_pages} pages)"), id="info")
         yield Static(
             "Enter page ranges, one per line. Format: [bold]start-end[/] or [bold]start-end:Title[/]\n"
             "Examples:\n"
@@ -247,7 +247,7 @@ class ManualRangeApp(App):
 
         chapters, error = self.parse_ranges(text)
         if error:
-            error_label.update(f"[bold red]Error: {error}[/]")
+            error_label.update(Text(f"Error: {error}", style="bold red"))
             return
 
         self.chapters = chapters
